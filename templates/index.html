@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CGM Digital Twin — Real-Time Glucose Monitoring Dashboard</title>
+    <script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/3.4.0/model-viewer.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+    <style>
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+        :root {
+            --bg-primary: #060a13;
+            --bg-secondary: #0c1221;
+            --bg-card: #111a2e;
+            --bg-card-hover: #162038;
+            --border: #1e2d4a;
+            --text-primary: #e8edf6;
+            --text-secondary: #7e8faa;
+            --text-muted: #4a5a78;
+            --accent-green: #00e68a;
+            --accent-red: #ff3b5c;
+            --accent-blue: #3b8bff;
+            --accent-orange: #ff9f1c;
+            --accent-purple: #a855f7;
+            --accent-cyan: #22d3ee;
+            --radius: 14px;
+            --radius-sm: 8px;
+            --shadow-lg: 0 8px 32px rgba(0,0,0,0.4);
+            --transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            min-height: 100vh;
+            overflow-x: hidden;
+            overflow-y: auto;
+        }
+
+        /* ─── Top Navigation ─── */
+        .topbar {
+            display: flex; align-items: center; justify-content: space-between;
+            padding: 14px 28px; background: rgba(12, 18, 33, 0.9); backdrop-filter: blur(24px);
+            border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 100;
+        }
+        .topbar-left { display: flex; align-items: center; gap: 14px; }
+        .logo-icon {
+            width: 40px; height: 40px; background: linear-gradient(135deg, var(--accent-green), var(--accent-cyan));
+            border-radius: 12px; display: flex; align-items: center; justify-content: center;
+            font-size: 15px; font-weight: 900; color: #000; box-shadow: 0 0 24px rgba(0, 230, 138, 0.3);
+        }
+        .topbar-brand h1 { font-size: 17px; font-weight: 700; letter-spacing: -0.4px; }
+        .topbar-brand h1 span { color: var(--accent-green); }
+        .topbar-brand p { font-size: 11px; color: var(--text-muted); }
+        
+        .topbar-center { display: flex; align-items: center; gap: 16px; }
+        .patient-info {
+            display: flex; align-items: center; gap: 10px; padding: 6px 16px;
+            background: var(--bg-card); border: 1px solid var(--border); border-radius: 20px;
+        }
+        .patient-avatar { width: 28px; height: 28px; background: linear-gradient(135deg, var(--accent-purple), var(--accent-blue)); border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; }
+        .patient-details .name { font-size: 12px; font-weight: 600; display: block; }
+        .patient-details .id { font-size: 9px; color: var(--text-muted); font-family: 'JetBrains Mono', monospace; }
+        
+        /* Speed Controls */
+        .speed-controls { display: flex; align-items: center; gap: 6px; background: var(--bg-card); padding: 4px 6px; border-radius: 8px; border: 1px solid var(--border); }
+        .speed-label { font-size: 11px; color: var(--accent-orange); font-weight: 600; margin-left: 6px; margin-right: 2px; }
+        .btn-speed { background: transparent; border: 1px solid transparent; color: var(--text-secondary); width: 28px; height: 24px; border-radius: 4px; font-size: 11px; cursor: pointer; transition: 0.2s; font-family: 'JetBrains Mono', monospace; }
+        .btn-speed:hover { background: rgba(255,255,255,0.05); }
+        .btn-speed.active { background: rgba(0,230,138,0.1); color: var(--accent-green); border-color: rgba(0,230,138,0.3); }
+
+        .btn-report {
+            display: flex; align-items: center; gap: 8px; padding: 8px 14px;
+            background: rgba(34, 211, 238, 0.1); color: var(--accent-cyan);
+            border: 1px solid rgba(34, 211, 238, 0.3); border-radius: 8px;
+            font-size: 11px; font-weight: 600; cursor: pointer; text-decoration: none; transition: var(--transition);
+        }
+        .btn-report:hover { background: rgba(34, 211, 238, 0.2); }
+
+        .topbar-right { display: flex; align-items: center; gap: 14px; }
+        .live-badge { display: flex; align-items: center; gap: 8px; padding: 6px 14px; background: rgba(0, 230, 138, 0.08); border: 1px solid rgba(0, 230, 138, 0.2); border-radius: 20px; font-size: 11px; font-weight: 600; color: var(--accent-green); text-transform: uppercase; }
+        .live-dot { width: 8px; height: 8px; background: var(--accent-green); border-radius: 50%; animation: livePulse 1.5s infinite; }
+        @keyframes livePulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(0, 230, 138, 0.6); } 50% { box-shadow: 0 0 0 6px rgba(0, 230, 138, 0); } }
+        .topbar-clock { font-family: 'JetBrains Mono', monospace; font-size: 13px; color: var(--text-secondary); }
+
+        /* ─── Layout ─── */
+        .dashboard {
+            max-width: 1500px; margin: 0 auto; padding: 24px;
+            display: grid; grid-template-columns: 420px 1fr; gap: 24px;
+        }
+
+        /* ─── Sidebar ─── */
+        .sidebar { display: flex; flex-direction: column; gap: 16px; }
+
+        .glucose-hero {
+            background: var(--bg-card); border-radius: var(--radius); border: 1px solid var(--border);
+            padding: 24px; text-align: center; position: relative; overflow: hidden; transition: var(--transition);
+        }
+        .glucose-hero::before {
+            content: ''; position: absolute; top: -50%; left: -30%; width: 160%; height: 200%;
+            background: radial-gradient(circle at center, var(--glow, rgba(0,230,138,0.06)), transparent 50%);
+            transition: var(--transition); pointer-events: none;
+        }
+        .glucose-hero.normal { --glow: rgba(0, 230, 138, 0.06); border-color: rgba(0, 230, 138, 0.15); }
+        .glucose-hero.hyper { --glow: rgba(255, 59, 92, 0.1); border-color: rgba(255, 59, 92, 0.25); }
+        .glucose-hero.hypo { --glow: rgba(59, 139, 255, 0.1); border-color: rgba(59, 139, 255, 0.25); }
+        .glucose-hero.warning { --glow: rgba(255, 159, 28, 0.08); border-color: rgba(255, 159, 28, 0.2); }
+        .glucose-hero.critical { --glow: rgba(255, 59, 92, 0.15); border-color: rgba(255, 59, 92, 0.35); animation: borderPulse 1s infinite; }
+        @keyframes borderPulse { 0%,100%{border-color:rgba(255,59,92,0.3)} 50%{border-color:rgba(255,59,92,0.6)} }
+
+        .glucose-label { font-size: 11px; text-transform: uppercase; letter-spacing: 2px; color: var(--text-muted); margin-bottom: 12px; }
+        .glucose-reading { display: flex; align-items: baseline; justify-content: center; gap: 6px; position: relative; z-index: 1; }
+        .glucose-value { font-size: 86px; font-weight: 900; letter-spacing: -3px; line-height: 1; font-variant-numeric: tabular-nums; }
+        .glucose-value.normal { color: var(--accent-green); }
+        .glucose-value.hyper, .glucose-value.critical { color: var(--accent-red); }
+        .glucose-value.hypo { color: var(--accent-blue); }
+        
+        .glucose-unit-block { display: flex; flex-direction: column; align-items: flex-start; }
+        .glucose-unit { font-size: 16px; color: var(--text-secondary); font-weight: 500; }
+        .trend-arrow { font-size: 28px; font-weight: 700; }
+        .trend-arrow.normal { color: var(--accent-green); } .trend-arrow.rising { color: var(--accent-orange); }
+        .trend-arrow.falling { color: var(--accent-blue); } .trend-arrow.rapid { color: var(--accent-red); }
+
+        .condition-badge { display: inline-block; padding: 6px 16px; border-radius: 20px; font-size: 12px; font-weight: 700; text-transform: uppercase; margin-top: 16px; }
+        .condition-badge.normal { background: rgba(0,230,138,0.1); color: var(--accent-green); }
+        .condition-badge.hyper, .condition-badge.critical { background: rgba(255,59,92,0.1); color: var(--accent-red); }
+        .condition-badge.hypo { background: rgba(59,139,255,0.1); color: var(--accent-blue); }
+
+        .metrics-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+        .metric-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 16px; }
+        .metric-label { font-size: 10px; text-transform: uppercase; color: var(--text-muted); margin-bottom: 6px; }
+        .metric-value { font-size: 24px; font-weight: 800; }
+        .metric-value.green { color: var(--accent-green); } .metric-value.red { color: var(--accent-red); }
+        .metric-value.blue { color: var(--accent-blue); } .metric-value.cyan { color: var(--accent-cyan); }
+        .metric-value.purple { color: var(--accent-purple); } .metric-value.orange { color: var(--accent-orange); }
+        .metric-sub { font-size: 10px; color: var(--text-muted); margin-top: 4px; }
+
+        /* AGP Distribution Bar */
+        .agp-bar-container { background: var(--bg-card); padding: 16px; border-radius: var(--radius); border: 1px solid var(--border); }
+        .agp-title { font-size: 10px; text-transform: uppercase; color: var(--text-muted); font-weight: 600; margin-bottom: 12px; letter-spacing: 1px; }
+        .agp-bar { display: flex; height: 12px; border-radius: 6px; overflow: hidden; margin-bottom: 12px; background: rgba(255,255,255,0.05); }
+        .agp-segment { transition: width 0.8s ease; }
+        .agp-legend { display: flex; justify-content: space-between; font-size: 9px; color: var(--text-muted); }
+        .agp-legend span { display: flex; align-items: center; gap: 4px; }
+        .dot { width: 6px; height: 6px; border-radius: 50%; }
+
+        /* Sections Header */
+        .section-title { font-size: 11px; text-transform: uppercase; letter-spacing: 1.5px; color: var(--text-muted); font-weight: 600; margin: 16px 0 8px 0; display: flex; align-items: center; gap: 6px; }
+        
+        /* ─── Simulation Grid (All 8 modes) ─── */
+        .sim-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .sim-btn {
+            display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: var(--radius-sm); border: 1px solid var(--border);
+            background: var(--bg-card); color: var(--text-primary); font-family: inherit; cursor: pointer; transition: 0.2s; text-align: left;
+        }
+        .sim-btn:hover { background: var(--bg-card-hover); transform: translateY(-2px); }
+        .sim-btn.active { border-color: var(--accent-green); background: rgba(0, 230, 138, 0.08); }
+        .sim-btn .icon { width: 32px; height: 32px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 14px; flex-shrink: 0; }
+        .icon.g { background: rgba(0,230,138,0.12); } .icon.r { background: rgba(255,59,92,0.12); } 
+        .icon.b { background: rgba(59,139,255,0.12); } .icon.o { background: rgba(255,159,28,0.12); } 
+        .icon.p { background: rgba(168,85,247,0.12); } .icon.c { background: rgba(34,211,238,0.12); }
+        .sim-info .sim-name { font-weight: 600; font-size: 12px; display: block; }
+        .sim-info .sim-desc { font-size: 10px; color: var(--text-muted); }
+
+        /* ─── AI Analysis Panel ─── */
+        .ai-panel {
+            background: linear-gradient(180deg, var(--bg-card) 0%, rgba(17, 26, 46, 0.6) 100%);
+            border: 1px solid rgba(168, 85, 247, 0.3); border-radius: var(--radius); padding: 16px; position: relative;
+        }
+        .ai-panel::before { content:''; position:absolute; top:0; left:0; right:0; height:2px; background: linear-gradient(90deg, transparent, var(--accent-purple), transparent); }
+        .ai-input { width: 100%; padding: 12px; background: var(--bg-secondary); border: 1px solid var(--border); border-radius: 8px; color: var(--text-primary); font-family: inherit; font-size: 13px; margin-bottom: 10px; resize: none; transition: 0.2s; }
+        .ai-input:focus { outline: none; border-color: var(--accent-purple); }
+        .btn-ai { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; padding: 12px; background: linear-gradient(135deg, #8b5cf6, #6366f1); color: white; border: none; border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer; transition: 0.2s; }
+        .btn-ai:hover { box-shadow: 0 4px 12px rgba(139, 92, 246, 0.4); }
+        .ai-response { margin-top: 12px; padding: 14px; background: rgba(168, 85, 247, 0.05); border: 1px solid rgba(168, 85, 247, 0.15); border-radius: 8px; font-size: 13px; line-height: 1.5; color: var(--text-secondary); display: none; }
+        .ai-response ul { margin-left: 16px; margin-top: 6px; }
+
+        /* ─── Main Content Area ─── */
+        .main-content { display: flex; flex-direction: column; gap: 24px; }
+
+        .model-section {
+            background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius);
+            min-height: 400px; position: relative; overflow: hidden; box-shadow: var(--shadow-lg);
+        }
+        model-viewer { width: 100%; height: 100%; transition: background 0.8s ease; }
+        model-viewer.normal-bg { background: radial-gradient(circle at center, #0c1a28, #050912); }
+        model-viewer.hyper-bg { background: radial-gradient(circle at center, #260f15, #0a0405); }
+        model-viewer.hypo-bg { background: radial-gradient(circle at center, #0f1c36, #040810); }
+
+        .model-overlay-top { position: absolute; top: 20px; left: 24px; z-index: 10; pointer-events: none; }
+        .model-overlay-top h3 { font-size: 16px; font-weight: 600; }
+        .model-overlay-top p { font-size: 12px; color: var(--text-muted); }
+
+        .sensor-specs { position: absolute; bottom: 20px; right: 24px; z-index: 10; display: flex; gap: 12px; }
+        .spec-chip { padding: 6px 14px; background: rgba(12, 18, 33, 0.8); backdrop-filter: blur(12px); border: 1px solid var(--border); border-radius: 6px; font-size: 11px; color: var(--text-secondary); font-family: 'JetBrains Mono', monospace; }
+        .spec-chip strong { color: var(--text-primary); }
+
+        .chart-section {
+            background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius);
+            padding: 24px; min-height: 380px; box-shadow: var(--shadow-lg); display: flex; flex-direction: column;
+        }
+        .chart-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; }
+        .chart-title { font-size: 16px; font-weight: 600; }
+        .chart-legend { display: flex; align-items: center; gap: 16px; }
+        .legend-item { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-secondary); }
+        .chart-container { flex: 1; position: relative; min-height: 300px; }
+
+        /* Pulse */
+        .alert-pulse-overlay { position: fixed; inset: 0; pointer-events: none; z-index: 50; opacity: 0; transition: opacity 0.5s; }
+        .alert-pulse-overlay.hyper { opacity: 1; background: radial-gradient(transparent 40%, rgba(255, 59, 92, 0.04)); animation: screenPulse 2s infinite; }
+        @keyframes screenPulse { 0%, 100% { opacity: 0.4; } 50% { opacity: 1; } }
+
+    </style>
+</head>
+<body>
+    <div id="alertOverlay" class="alert-pulse-overlay"></div>
+
+    <nav class="topbar">
+        <div class="topbar-left">
+            <div class="logo-icon">DT</div>
+            <div class="topbar-brand"><h1><span>CGM</span> Digital Twin</h1><p>Real-Time Glucose Monitoring Dashboard</p></div>
+        </div>
+        <div class="topbar-center">
+            <div class="patient-info">
+                <div class="patient-avatar">{{ patient_name[0] }}</div>
+                <div class="patient-details"><span class="name">{{ patient_name }}</span><span class="id">{{ patient_id }}</span></div>
+            </div>
+            
+            <div class="speed-controls">
+                <span class="speed-label">⚡ Speed:</span>
+                <button class="btn-speed active" onclick="setSpeed(1)">1×</button>
+                <button class="btn-speed" onclick="setSpeed(2)">2×</button>
+                <button class="btn-speed" onclick="setSpeed(4)">4×</button>
+                <button class="btn-speed" onclick="setSpeed(8)">8×</button>
+            </div>
+
+            <a href="/download_report" class="btn-report" target="_blank">📄 Download PDF Report</a>
+        </div>
+        <div class="topbar-right">
+            <div class="live-badge"><div class="live-dot"></div> Live</div>
+            <div class="topbar-clock" id="clock">--:--:--</div>
+        </div>
+    </nav>
+
+    <div class="dashboard">
+        <!-- SIDEBAR -->
+        <aside class="sidebar">
+            <div class="glucose-hero normal" id="glucoseHero">
+                <div class="glucose-label">Current Glucose Reading</div>
+                <div class="glucose-reading">
+                    <div class="glucose-value normal" id="glucoseVal">--</div>
+                    <div class="glucose-unit-block">
+                        <span class="glucose-unit">mg/dL</span>
+                        <span class="trend-arrow normal" id="trendArrow">→</span>
+                    </div>
+                </div>
+                <div class="condition-badge normal" id="conditionBadge">Initializing</div>
+            </div>
+
+            <div class="metrics-grid">
+                <div class="metric-card"><div class="metric-label">TIR</div><div class="metric-value green" id="tirVal">--</div><div class="metric-sub">70-180</div></div>
+                <div class="metric-card"><div class="metric-label">TAR</div><div class="metric-value red" id="tarVal">--</div><div class="metric-sub">&gt;180</div></div>
+                <div class="metric-card"><div class="metric-label">TBR</div><div class="metric-value blue" id="tbrVal">--</div><div class="metric-sub">&lt;70</div></div>
+                <div class="metric-card"><div class="metric-label">GMI</div><div class="metric-value cyan" id="gmiVal">--</div><div class="metric-sub">Est. HbA1c</div></div>
+                <div class="metric-card"><div class="metric-label">CV</div><div class="metric-value purple" id="cvVal">--</div><div class="metric-sub">Variability</div></div>
+                <div class="metric-card"><div class="metric-label">MARD</div><div class="metric-value orange" id="mardVal">--</div><div class="metric-sub">Accuracy</div></div>
+            </div>
+
+            <div class="agp-bar-container">
+                <div class="agp-title">Glucose Distribution (AGP)</div>
+                <div class="agp-bar" id="agpBar"></div>
+                <div class="agp-legend">
+                    <span><div class="dot" style="background:var(--accent-blue)"></div>Very Low</span>
+                    <span><div class="dot" style="background:#4a90e2"></div>Low</span>
+                    <span><div class="dot" style="background:var(--accent-green)"></div>Target</span>
+                    <span><div class="dot" style="background:var(--accent-orange)"></div>High</span>
+                    <span><div class="dot" style="background:var(--accent-red)"></div>Very High</span>
+                </div>
+            </div>
+
+            <div class="section-title">✨ AI Analysis Report</div>
+            <div class="ai-panel">
+                <input type="password" id="geminiApiKey" class="ai-input" placeholder="Enter API Key" style="display:none;" />
+                <textarea id="mealInput" class="ai-input" rows="2" placeholder="Describe the patient's condition or recent meal..."></textarea>
+                <button class="btn-ai" id="btnAnalyze" onclick="analyzeMeal()">
+                    <span id="btnAnalyzeText">Run AI Analysis</span>
+                </button>
+                <div class="ai-response" id="aiResponse"></div>
+            </div>
+
+            <div class="section-title">⚡ Clinical Validated Scenarios</div>
+            <div class="sim-grid">
+                <button class="sim-btn active" id="btnNormal" onclick="setSimulation('normal')"><div class="icon g">✓</div><div class="sim-info"><span class="sim-name">Normal</span><span class="sim-desc">Range: 80-140</span></div></button>
+                <button class="sim-btn" id="btnMeal" onclick="setSimulation('meal')"><div class="icon o">🍽</div><div class="sim-info"><span class="sim-name">Post-Meal</span><span class="sim-desc">Carb excursion</span></div></button>
+                <button class="sim-btn" id="btnHyper" onclick="setSimulation('hyper')"><div class="icon r">▲</div><div class="sim-info"><span class="sim-name">Hyperglycemia</span><span class="sim-desc">&gt;200 spike</span></div></button>
+                <button class="sim-btn" id="btnHypo" onclick="setSimulation('hypo')"><div class="icon b">▼</div><div class="sim-info"><span class="sim-name">Hypoglycemia</span><span class="sim-desc">&lt;65 drop</span></div></button>
+                <button class="sim-btn" id="btnExercise" onclick="setSimulation('exercise')"><div class="icon c">🏃</div><div class="sim-info"><span class="sim-name">Exercise</span><span class="sim-desc">Activity drop</span></div></button>
+                <button class="sim-btn" id="btnDawn" onclick="setSimulation('dawn')"><div class="icon p">🌅</div><div class="sim-info"><span class="sim-name">Dawn Effect</span><span class="sim-desc">Early AM rise</span></div></button>
+                <button class="sim-btn" id="btnDka" onclick="setSimulation('dka')"><div class="icon r">⚠</div><div class="sim-info"><span class="sim-name">DKA Risk</span><span class="sim-desc">Sustained >300</span></div></button>
+                <button class="sim-btn" id="btnInsulin" onclick="setSimulation('insulin')"><div class="icon c">💉</div><div class="sim-info"><span class="sim-name">Insulin Bolus</span><span class="sim-desc">Correction curve</span></div></button>
+            </div>
+        </aside>
+
+        <!-- MAIN -->
+        <main class="main-content">
+            <div class="model-section">
+                <div class="model-overlay-top">
+                    <h3>3D CGM Sensor — Interactive Digital Twin</h3>
+                    <p>Rotate • Zoom • Pan to explore</p>
+                </div>
+                <model-viewer id="sensorModel" src="/static/sensor.glb" auto-rotate camera-controls shadow-intensity="1.4" class="normal-bg"></model-viewer>
+                <div class="sensor-specs">
+                    <div class="spec-chip">Method: <strong>GOx</strong></div>
+                    <div class="spec-chip">Wear: <strong>14 Days</strong></div>
+                </div>
+            </div>
+
+            <div class="chart-section">
+                <div class="chart-header">
+                    <div class="chart-title">📈 Real-Time Ambulatory Glucose Profile <span style="font-size:12px;font-weight:400;color:var(--text-muted);margin-left:10px;" id="modeLabel">Normal Mode</span></div>
+                    <div class="chart-legend">
+                        <div class="legend-item"><div class="dot" style="background:var(--accent-green)"></div> Target</div>
+                        <div class="legend-item"><div class="dot" style="background:var(--accent-orange)"></div> High</div>
+                        <div class="legend-item"><div class="dot" style="background:var(--accent-red)"></div> Very High</div>
+                    </div>
+                </div>
+                <div class="chart-container"><canvas id="glucoseChart"></canvas></div>
+            </div>
+        </main>
+    </div>
+
+    <!-- Script -->
+    <script>
+        let currentMode = 'normal'; let prevGlucose = null; let updateInterval = 2000;
+        const ctx = document.getElementById('glucoseChart').getContext('2d');
+        const glucoseChart = new Chart(ctx, {
+            type: 'line',
+            data: { labels: [], datasets: [{ label: 'Glucose', data: [], borderWidth: 3, tension: 0.4, fill: true, pointRadius: 3,
+                    segment: { borderColor: c => { const v=c.p1.parsed.y; return v>250?'#ff3b5c':v>180?'#ff9f1c':v<54?'#1a3a6e':v<70?'#3b8bff':'#00e68a'; }, backgroundColor: c => { const v=c.p1.parsed.y; return v>250?'rgba(255,59,92,0.06)':v>180?'rgba(255,159,28,0.06)':v<70?'rgba(59,139,255,0.06)':'rgba(0,230,138,0.06)'; } },
+                    pointBackgroundColor: c => { const v=c.parsed?.y; return !v?'#00e68a':v>250?'#ff3b5c':v>180?'#ff9f1c':v<54?'#1a3a6e':v<70?'#3b8bff':'#00e68a'; }, pointBorderColor: 'transparent',
+                }]
+            },
+            options: { responsive: true, maintainAspectRatio: false, animation: {duration: 300}, plugins: {legend:{display:false}},
+                scales: { x: { grid: {color:'rgba(30,45,74,0.25)'}, ticks: {color:'#4a5a78', font:{size:10, family:'JetBrains Mono'}, maxTicksLimit:12} }, y: { min: 20, max: 400, grid: {color:'rgba(30,45,74,0.25)'}, ticks: {color:'#4a5a78', font:{size:11, family:'JetBrains Mono'}, stepSize:50} } }
+            },
+            plugins: [{ id: 'thresholdZones', beforeDraw(chart) { const { ctx, chartArea: ca, scales } = chart; if (!ca) return; const y250 = scales.y.getPixelForValue(250); const y180 = scales.y.getPixelForValue(180); const y70 = scales.y.getPixelForValue(70); const y54 = scales.y.getPixelForValue(54); ctx.save(); ctx.fillStyle = 'rgba(255,59,92,0.03)'; ctx.fillRect(ca.left, ca.top, ca.width, y250 - ca.top); ctx.fillStyle = 'rgba(255,159,28,0.02)'; ctx.fillRect(ca.left, y250, ca.width, y180 - y250); ctx.fillStyle = 'rgba(59,139,255,0.02)'; ctx.fillRect(ca.left, y70, ca.width, y54 - y70); ctx.restore(); } }]
+        });
+
+        async function setSpeed(factor) {
+            document.querySelectorAll('.btn-speed').forEach(b => b.classList.remove('active'));
+            event.target.classList.add('active');
+            updateInterval = 2000 / factor;
+            await fetch('/simulate', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({speed: factor}) });
+        }
+
+        async function setSimulation(mode) {
+            currentMode = mode; prevGlucose = null;
+            await fetch('/simulate', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({mode}) });
+            glucoseChart.data.labels = []; glucoseChart.data.datasets[0].data = []; glucoseChart.update('none');
+            document.querySelectorAll('.sim-btn').forEach(b => b.classList.remove('active'));
+            document.getElementById('btn' + mode.charAt(0).toUpperCase() + mode.slice(1))?.classList.add('active');
+            document.getElementById('modeLabel').textContent = mode.toUpperCase() + " MODE";
+        }
+
+        async function analyzeMeal() {
+            const meal = document.getElementById('mealInput').value;
+            if (!meal) return alert("Please describe the meal or patient situation above.");
+
+            document.getElementById('btnAnalyzeText').textContent = "Analyzing...";
+            const resDiv = document.getElementById('aiResponse'); resDiv.style.display = 'none';
+
+            try {
+                const res = await fetch('/ai_analysis', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ meal: meal }) });
+                const data = await res.json();
+                if (data.error) throw new Error(data.error);
+                resDiv.innerHTML = data.analysis.replace(/\n\n/g, '<br><br>').replace(/\n- /g, '<br>• ').replace(/\n/g, '<br>');
+                resDiv.style.display = 'block'; setSimulation('meal');
+            } catch (err) { alert("AI Error: " + err.message); } finally { document.getElementById('btnAnalyzeText').textContent = "Run AI Analysis"; }
+        }
+
+        function getTrend(current, prev) {
+            if (!prev) return { arrow: '→', cls: 'normal' }; const d = current - prev;
+            if (d > 15) return { arrow: '↑↑', cls: 'rapid' }; if (d > 5) return { arrow: '↗', cls: 'rising' };
+            if (d > -5) return { arrow: '→', cls: 'normal' }; if (d > -15) return { arrow: '↘', cls: 'falling' };
+            return { arrow: '↓↓', cls: 'rapid' };
+        }
+
+        async function updateDashboard() {
+            try {
+                const res = await fetch('/data'); const d = await res.json(); const g = d.glucose;
+                document.getElementById('glucoseVal').textContent = g.toFixed(1);
+                const trend = getTrend(g, prevGlucose); document.getElementById('trendArrow').textContent = trend.arrow; document.getElementById('trendArrow').className = 'trend-arrow ' + trend.cls; prevGlucose = g;
+
+                let sc = 'normal', cText = 'In Range';
+                if (g > 250) { sc = 'critical'; cText = '⚠ CRITICAL HIGH'; } else if (g > 180) { sc = 'hyper'; cText = '↑ Hyperglycemia'; } else if (g < 54) { sc = 'critical'; cText = '⚠ CRITICAL LOW'; } else if (g < 70) { sc = 'hypo'; cText = '↓ Hypoglycemia'; }
+                
+                document.getElementById('glucoseHero').className = 'glucose-hero ' + sc; document.getElementById('glucoseVal').className = 'glucose-value ' + sc; document.getElementById('conditionBadge').className = 'condition-badge ' + sc; document.getElementById('conditionBadge').textContent = cText; document.getElementById('alertOverlay').className = 'alert-pulse-overlay ' + (sc!=='normal'?sc:''); document.getElementById('sensorModel').className = (sc === 'hyper' || sc === 'critical' && g > 180) ? 'hyper-bg' : (sc === 'hypo' || sc === 'critical' && g < 70) ? 'hypo-bg' : 'normal-bg';
+
+                document.getElementById('tirVal').textContent = d.tir + '%'; document.getElementById('tarVal').textContent = d.tar + '%'; document.getElementById('tbrVal').textContent = d.tbr + '%'; document.getElementById('mardVal').textContent = d.mard + '%'; document.getElementById('gmiVal').textContent = d.gmi + '%'; document.getElementById('cvVal').textContent = d.cv + '%';
+
+                document.getElementById('agpBar').innerHTML = `<div class="agp-segment" style="width:${d.tbr_critical}%;background:var(--accent-blue)"></div><div class="agp-segment" style="width:${d.tbr-d.tbr_critical}%;background:#4a90e2"></div><div class="agp-segment" style="width:${d.tir}%;background:var(--accent-green)"></div><div class="agp-segment" style="width:${d.tar-d.tar_critical}%;background:var(--accent-orange)"></div><div class="agp-segment" style="width:${d.tar_critical}%;background:var(--accent-red)"></div>`;
+
+                const label = new Date().toLocaleTimeString('en-US', { hour12: false, hour:'2-digit', minute:'2-digit', second:'2-digit' });
+                glucoseChart.data.labels.push(label); glucoseChart.data.datasets[0].data.push(g);
+                if (glucoseChart.data.labels.length > 60) { glucoseChart.data.labels.shift(); glucoseChart.data.datasets[0].data.shift(); }
+                glucoseChart.update('none');
+            } catch (e) {}
+            setTimeout(updateDashboard, updateInterval);
+        }
+
+        setInterval(() => { document.getElementById('clock').textContent = new Date().toLocaleTimeString('en-US', { hour12: false }); }, 1000);
+        updateDashboard();
+    </script>
+</body>
+</html>
